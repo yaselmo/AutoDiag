@@ -1,0 +1,52 @@
+# CMake and compiled artifacts
+/build*/
+/cmake-build-*/
+/CMakeCache.txt
+/CMakeFiles/
+/CTestTestfile.cmake
+/Testing/
+/cmake_install.cmake
+/compile_commands.json
+/CMakeUserPresets.json
+/autodiag
+*.o
+*.a
+*.so
+
+# Local tools and Python environments
+/.agents/
+/.codex/
+/.venv*/
+/venv/
+__pycache__/
+*.py[cod]
+/.pytest_cache/
+
+# Local credentials and private keys
+.aws/
+.ssh/
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+.netrc
+.git-credentials
+credentials.json
+secrets.json
+/secrets/
+
+# Local diagnostic output
+/logs/
+*.log
+/*.csv
+/report.txt
+/*-report.txt
+/aveo-*.txt
+/scan.txt
+/parked.txt
+/drive.txt
