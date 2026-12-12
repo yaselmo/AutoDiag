@@ -77,3 +77,38 @@ ctest --test-dir build-tui --output-on-failure
 ```
 
 Use **Tab** or **1–5** to change pages and the arrow keys to scroll. Press **p** to pause, **r** to rescan, **w** to start or stop recording in `logs/`, **c** to disconnect or reconnect, and **q** to quit. Startup recording can also use `--csv PATH` and `--report PATH`. Use `--classic-live` to open the original dashboard from an FTXUI-enabled build. The optional packaged emulator test also exercises the FTXUI dashboard when both dependencies are enabled.
+
+## Qt 6 desktop application
+
+Install Qt 6.4 or later and its Quick, Quick Controls and SerialPort modules. These packages are in addition to the CLI build dependencies above.
+
+Arch Linux:
+
+```sh
+sudo pacman -S --needed qt6-base qt6-declarative qt6-serialport
+```
+
+Debian 12+, Ubuntu 24.04+, or Raspberry Pi OS with Qt 6.4+:
+
+```sh
+sudo apt install qt6-base-dev qt6-declarative-dev libqt6serialport6-dev \
+  qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls \
+  qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript
+```
+
+Build and try the desktop with simulated data:
+
+```sh
+cmake -S . -B build-gui -DAUTODIAG_BUILD_GUI=ON
+cmake --build build-gui --parallel
+ctest --test-dir build-gui --output-on-failure
+./build-gui/autodiag-gui --demo
+```
+
+[Desktop dashboard in demo mode](docs/screenshots/desktop-demo.png)
+
+For an adapter connection, open **Settings**, choose the discovered serial port or enter the path, set the baud rate and select **Connect adapter**. **Recording** saves CSV and a text report to the chosen directory. **Session history** previews previous files in that directory. The **Debug console** shows current-session serial traffic with escaped line endings.
+
+Both interfaces use the same serial worker, PID decoding, diagnostic guidance and CSV writer. The demo generates synthetic data and opens no serial device. The FTXUI and Qt builds can be enabled independently.
+
+To enable the packaged emulator tests for an interface, set `-DAUTODIAG_ELM_EMULATOR_PYTHON=/absolute/path/to/venv/bin/python` when configuring that build. The guide covers installing the [optional emulator](USER_GUIDE.md#requirements-and-installation).

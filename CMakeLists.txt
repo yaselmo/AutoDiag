@@ -72,3 +72,26 @@ if(BUILD_TESTING)
         endif()
     endif()
 endif()
+
+option(AUTODIAG_BUILD_GUI "Build the Qt 6 desktop application" OFF)
+if(AUTODIAG_BUILD_GUI)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 SerialPort)
+    qt_add_executable(autodiag-gui ui/desktop.cpp ui/desktop.hpp)
+    set_target_properties(autodiag-gui PROPERTIES AUTOMOC ON)
+    qt_add_resources(autodiag-gui desktop_qml PREFIX "/" FILES ui/Main.qml)
+    target_link_libraries(autodiag-gui PRIVATE autodiag_core Qt6::Gui Qt6::Qml Qt6::Quick
+        Qt6::QuickControls2 Qt6::SerialPort)
+    target_compile_options(autodiag-gui PRIVATE -Wall -Wextra -Wpedantic)
+    install(TARGETS autodiag-gui RUNTIME DESTINATION bin)
+    if(BUILD_TESTING)
+        add_test(NAME gui_demo COMMAND autodiag-gui --demo --self-test)
+        set_tests_properties(gui_demo PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+            FAIL_REGULAR_EXPRESSION "qrc:/ui/Main.qml:[0-9]+:" TIMEOUT 20)
+        if(AUTODIAG_ELM_EMULATOR_PYTHON)
+            add_test(NAME gui_elm327_emulator COMMAND "${AUTODIAG_ELM_EMULATOR_PYTHON}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/gui_emulator.py" "$<TARGET_FILE:autodiag-gui>")
+            set_tests_properties(gui_elm327_emulator PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software" TIMEOUT 45)
+        endif()
+    endif()
+endif()
