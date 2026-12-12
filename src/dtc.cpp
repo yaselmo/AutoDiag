@@ -77,3 +77,63 @@ std::string_view describeDtc(std::string_view code) {
 }
 
 }  // namespace autodiag
+
+namespace autodiag {
+namespace {
+
+// Original editorial content. See docs/dtc-data.md for the license and references.
+constexpr FaultGuide guides[]{
+    {"P0101", "", "The measured airflow disagreed with the engine's expected airflow.",
+     "Air leaks, restricted intake, airflow meter or wiring faults.",
+     "Hesitation, rough running or reduced power.", "Prompt inspection",
+     "Inspect the air filter, intake ducting and meter connector. Compare airflow with load and engine speed."},
+    {"P0118", "", "The coolant temperature input voltage was higher than expected.",
+     "Open connector, damaged wiring or faulty temperature sensor.",
+     "Cooling fan behavior or cold-start fueling may change.", "Prompt inspection",
+     "Compare cold coolant and intake air readings. Inspect the sensor connector and wiring."},
+    {"P0128", "", "Coolant did not warm up as expected under the monitor conditions.",
+     "Thermostat staying open, biased sensor, or a cooling-system issue.",
+     "Slow warm-up or reduced cabin heat.", "Service soon",
+     "Check coolant level when cold and review the warm-up trend and sensor plausibility."},
+    {"P0171", "", "The bank 1 fuel correction reached the lean-system monitor limit.",
+     "Unmetered intake air, weak fuel delivery, incorrect airflow measurement, or an exhaust leak.",
+     "Rough idle, hesitation or a warning lamp.", "Prompt inspection",
+     "Inspect intake and PCV hoses, then compare warm fuel trims at idle and steady load. Check fuel delivery and exhaust integrity as indicated."},
+    {"P0172", "", "The bank 1 fuel correction reached the rich-system monitor limit.",
+     "Excess fuel delivery, purge flow, or biased airflow or temperature measurements.",
+     "Fuel odor, rough running or excess fuel consumption.", "Prompt inspection",
+     "Inspect intake restrictions and compare fuel trims and temperature. Check purge and injector leakage if indicated."},
+    {"P0300", "", "The ECU detected misfire activity without identifying only one cylinder.",
+     "Ignition faults, incorrect mixture, injector faults, or low compression.",
+     "Shaking, hesitation or power loss.", "Urgent if the MIL flashes or the engine runs poorly",
+     "Inspect ignition and mixture evidence. Use cylinder-specific codes or service diagnostics to narrow the cause."},
+    {"P0420", "", "The bank 1 catalyst monitor measured efficiency below its threshold.",
+     "Catalyst degradation, exhaust leaks, sensor faults, or upstream misfire or mixture problems.",
+     "Often a warning lamp with few drivability symptoms.", "Service soon",
+     "Resolve misfire and fuel-trim faults first. Inspect for exhaust leaks and compare oxygen sensor behavior before condemning the catalyst."},
+    {"P0455", "", "The evaporative emissions monitor detected a large loss of sealing.",
+     "Loose cap, disconnected vapor hose or valve sealing fault.",
+     "A warning lamp or fuel odor.", "Prompt inspection if fuel odor is present",
+     "Check the cap and seal and inspect visible vapor hoses. Follow the model-specific leak-test procedure."},
+    {"P0562", "", "A module measured system voltage below its expected range.",
+     "Weak battery, charging fault, or high resistance in power or ground connections.",
+     "Hard starting or intermittent electrical warnings.", "Prompt inspection",
+     "Compare control module voltage with a calibrated meter and inspect the battery, terminals and grounds."},
+    {"P1133", "GM", "On documented GM calibrations, the upstream bank 1 oxygen sensor changed state too slowly or too infrequently.",
+     "Sensor or wiring degradation, exhaust leakage, or mixture problems.",
+     "A warning lamp, sometimes with no obvious drivability change.", "Service soon",
+     "Verify the code definition for this engine and calibration. Inspect wiring and exhaust integrity and review warm sensor activity."}
+};
+
+}  // namespace
+
+const FaultGuide* faultGuide(std::string_view code, VehicleFamily family) {
+    for (const auto& entry : guides) {
+        if (entry.code == code && (entry.family.empty() || family == VehicleFamily::GM)) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace autodiag

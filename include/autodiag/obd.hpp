@@ -70,12 +70,20 @@ enum class DtcLayout { Counted, Legacy, Emulator };
 std::vector<std::string> parseStoredDtcs(std::string_view reply, DtcLayout layout, Query query = Query::StoredDtc);
 double parseSensor(std::string_view reply, Query query, unsigned channel = 0);
 
+struct FreezeFrame {
+    std::string text;
+    std::vector<std::string> codes;
+    std::optional<double> rpm;
+    std::optional<double> speed;
+    std::optional<double> coolant;
+};
+
 class Diagnostics {
 public:
     Diagnostics(Elm327& adapter, bool legacyDtc);
     std::vector<std::string> scan(Query query = Query::StoredDtc);
     std::string readiness();
-    std::string freezeFrame();
+    FreezeFrame freezeFrame();
     std::string discovery() const;
     char protocol() const { return protocol_; }
     Sample sample(std::string timestamp);

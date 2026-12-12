@@ -1,5 +1,6 @@
 #include "autodiag/dtc.hpp"
 #include "autodiag/obd.hpp"
+#include "autodiag/output.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -91,6 +92,25 @@ void testDtcs() {
             "Accepted truncated CAN payload");
 }
 
+void testGuidance() {
+    check(!faultGuide("P1133") && faultGuide("P1133", VehicleFamily::GM), "OEM code scope");
+    check(!faultGuide("P3999"), "Unknown guide");
+    DiagnosticSnapshot snapshot;
+    snapshot.confirmed.codes = {"P0171"};
+    snapshot.pending.codes = {"P0171", "P3999"};
+    snapshot.freeze.codes = {"P0171"};
+    snapshot.freeze.rpm = 800;
+    Sample live{};
+    live.readings[10].value = 14;
+    auto text = diagnosticGuidance(snapshot, live);
+    check(text.find("800 rpm") != std::string::npos && text.find("+14") == std::string::npos,
+          "Matching freeze-frame evidence, with no closed-loop evidence");
+    live.readings[21].value = 2;
+    text = diagnosticGuidance(snapshot, live);
+    check(text.find("+14%") != std::string::npos && text.find("hypotheses") != std::string::npos,
+          "Qualified fuel-trim evidence");
+}
+
 void testLive() {
     check(parseSensor("010C\r410c1af9\r", Query::Rpm) == 1726.25, "RPM scaling");
     check(parseSensor("41 0C FF FF", Query::Rpm) == 16383.75, "Maximum RPM");
@@ -146,6 +166,7 @@ int main() {
     try {
         testDtcs();
         testLive();
+        testGuidance();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

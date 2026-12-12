@@ -9,6 +9,7 @@ add_library(autodiag_core
     src/elm327.cpp
     src/obd.cpp
     src/dtc.cpp
+    src/intelligence.cpp
     src/output.cpp
 )
 target_include_directories(autodiag_core PUBLIC include)

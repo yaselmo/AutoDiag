@@ -372,16 +372,23 @@ std::string Diagnostics::readiness() {
     return result;
 }
 
-std::string Diagnostics::freezeFrame() {
+FreezeFrame Diagnostics::freezeFrame() {
+    FreezeFrame frame;
     std::array<bool, 97> supported{};
     mergePids(supported, pidData(adapter_.request(Query::FreezePids), Query::FreezePids, 4), 0);
     std::ostringstream result;
     if (supported[2]) {
         for (const auto& data : pidData(adapter_.request(Query::FreezeDtc), Query::FreezeDtc, 2)) {
-            result << (data[0] || data[1] ? decodeDtc(data[0], data[1]) : "No triggering DTC reported") << '\n';
+            if (data[0] || data[1]) {
+                frame.codes.push_back(decodeDtc(data[0], data[1]));
+                result << frame.codes.back() << '\n';
+            } else {
+                result << "No triggering DTC reported\n";
+            }
         }
     }
     const std::array<Query, 3> freezeQueries{Query::FreezeRpm, Query::FreezeSpeed, Query::FreezeCoolant};
+    const std::array<std::optional<double>*, 3> values{&frame.rpm, &frame.speed, &frame.coolant};
     for (std::size_t i = 0; i < freezeQueries.size(); ++i) {
         const auto query = freezeQueries[i];
         result << sensors[i].label << ": ";
@@ -389,14 +396,16 @@ std::string Diagnostics::freezeFrame() {
             result << "N/A (not advertised)";
         } else {
             try {
-                result << parseSensor(adapter_.request(query), query) << ' ' << sensors[i].unit;
+                *values[i] = parseSensor(adapter_.request(query), query);
+                result << **values[i] << ' ' << sensors[i].unit;
             } catch (const ResponseError& error) {
                 result << "N/A (" << error.what() << ')';
             }
         }
         result << '\n';
     }
-    return result.str();
+    frame.text = result.str();
+    return frame;
 }
 
 Sample Diagnostics::sample(std::string timestamp) {

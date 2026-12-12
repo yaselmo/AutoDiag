@@ -40,6 +40,7 @@ struct Options {
     bool details = false;
     bool legacyDtc = false;
     bool debugRaw = false;
+    VehicleFamily family = VehicleFamily::Unspecified;
 };
 
 void usage(std::ostream& out) {
@@ -55,6 +56,7 @@ void usage(std::ostream& out) {
         << "  --report PATH         Save diagnostics and session statistics to a new text file\n"
         << "  --legacy-dtc          Read count-less Mode 03 data from older emulators\n"
         << "  --debug-raw           Trace raw adapter TX/RX bytes to stderr\n"
+        << "  --gm                  Use scoped GM code guidance with --details\n"
         << "  --help                Show usage\n";
 }
 
@@ -83,6 +85,10 @@ Options parseArgs(int argc, char* argv[]) {
         }
         if (arg == "--record") {
             options.record = true;
+            continue;
+        }
+        if (arg == "--gm") {
+            options.family = VehicleFamily::GM;
             continue;
         }
         if (arg == "--debug-raw") {
@@ -196,46 +202,6 @@ private:
     termios saved_{};
 };
 
-Scan runScan(Diagnostics& diagnostics, bool details) {
-    Scan scan{};
-    scan.timestamp = utcTimestamp();
-    scan.details = "ELM protocol ID: " + std::string(1, diagnostics.protocol()) +
-        '\n' + diagnostics.discovery() + '\n';
-    try {
-        scan.codes = diagnostics.scan();
-    } catch (const Unsupported& error) {
-        scan.error = error.what();
-        scan.unsupported = true;
-    } catch (const ResponseError& error) {
-        scan.error = error.what();
-    }
-    if (!details) {
-        return scan;
-    }
-    std::ostringstream extra;
-    const auto add = [&](const char* label, auto read) {
-        extra << '\n' << label << '\n';
-        try {
-            read();
-        } catch (const Unsupported& error) {
-            extra << "Unsupported: " << error.what() << '\n';
-        } catch (const ResponseError& error) {
-            extra << "Unavailable: " << error.what() << '\n';
-        }
-    };
-    for (const auto query : {Query::PendingDtc, Query::PermanentDtc}) {
-        add(query == Query::PendingDtc ? "Pending DTCs" : "Permanent DTCs", [&] {
-            Scan section{};
-            section.codes = diagnostics.scan(query);
-            printScan(extra, section);
-        });
-    }
-    add("MIL and readiness since clearing", [&] { extra << diagnostics.readiness() << '\n'; });
-    add("Freeze frame 0", [&] { extra << diagnostics.freezeFrame() << '\n'; });
-    scan.details += extra.str();
-    return scan;
-}
-
 void drawDashboard(const Scan& scan, const std::optional<Sample>& sample, bool paused) {
     std::cout << "\033[2J\033[HAutoDiag | " << (paused ? "Paused" : "Monitoring")
               << "\n[p] Pause/resume   [r] Rescan faults   [q] Quit\n\n"
@@ -257,6 +223,7 @@ int run(const Options& options) {
     if (!options.report.empty()) {
         report.emplace(options.report);
     }
+    DiagnosticSnapshot snapshot;
     Scan scan{};
     scan.timestamp = utcTimestamp();
     Session session;
@@ -270,13 +237,17 @@ int run(const Options& options) {
         Elm327 adapter(options.port, options.baud, std::chrono::milliseconds(options.timeout),
                        &interrupted, options.debugRaw);
         Diagnostics diagnostics(adapter, options.legacyDtc);
-        scan = runScan(diagnostics, options.details);
+        snapshot = inspect(diagnostics, options.details);
+        scan = summarize(snapshot);
         if (!scan.error.empty() && !scan.unsupported) {
             ++session.scanFailures;
         }
         const DashboardInput input(options.live);
         if (!options.live) {
             printScan(std::cout, scan);
+            if (options.details) {
+                std::cout << diagnosticGuidance(snapshot, {}, options.family);
+            }
         }
 
         bool paused = false;
@@ -360,7 +331,8 @@ int run(const Options& options) {
                 drawDashboard(scan, last, paused);
                 break;
             case 'r':
-                scan = runScan(diagnostics, options.details);
+                snapshot = inspect(diagnostics, options.details);
+                scan = summarize(snapshot);
                 drawDashboard(scan, last, paused);
                 break;
             default:
@@ -379,6 +351,9 @@ int run(const Options& options) {
         session.endReason = "Interrupted by signal " + std::to_string(interrupted);
     }
     if (report) {
+        if (options.details) {
+            scan.details += diagnosticGuidance(snapshot, last, options.family);
+        }
         writeReport(*report, scan, last, session);
     }
     if (log) {

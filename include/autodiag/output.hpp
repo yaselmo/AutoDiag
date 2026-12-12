@@ -1,6 +1,7 @@
 #pragma once
 
 #include "autodiag/obd.hpp"
+#include "autodiag/dtc.hpp"
 
 #include <cstdio>
 #include <iosfwd>
@@ -16,6 +17,19 @@ struct Scan {
     bool unsupported = false;
 };
 
+struct DiagnosticSnapshot {
+    Scan confirmed;
+    Scan pending;
+    Scan permanent;
+    FreezeFrame freeze;
+    std::string readiness;
+};
+
+DiagnosticSnapshot inspect(Diagnostics& diagnostics, bool details);
+Scan summarize(const DiagnosticSnapshot& snapshot);
+std::string diagnosticGuidance(const DiagnosticSnapshot& snapshot,
+                               const std::optional<Sample>& sample = {},
+                               VehicleFamily family = VehicleFamily::Unspecified);
 std::string utcTimestamp();
 void printScan(std::ostream& out, const Scan& scan);
 void printSample(std::ostream& out, const Sample& sample);
