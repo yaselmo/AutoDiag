@@ -1,6 +1,8 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
+#include <functional>
 #include <csignal>
 #include <stdexcept>
 #include <string>
@@ -27,10 +29,13 @@ enum class Query : unsigned {
 };
 std::string wireCommand(Query query);
 
+using RawTrace = std::function<void(std::string_view)>;
+
 class Elm327 {
 public:
     Elm327(const std::string& port, int baud, std::chrono::milliseconds timeout,
-           const volatile std::sig_atomic_t* interrupted = nullptr, bool debugRaw = false);
+           const volatile std::sig_atomic_t* interrupted = nullptr, bool debugRaw = false,
+           const std::atomic_bool* stop = nullptr, RawTrace trace = {});
     ~Elm327();
     Elm327(const Elm327&) = delete;
     Elm327& operator=(const Elm327&) = delete;
@@ -49,6 +54,8 @@ private:
     std::chrono::milliseconds timeout_;
     const volatile std::sig_atomic_t* interrupted_;
     bool debugRaw_;
+    const std::atomic_bool* stop_;
+    RawTrace trace_;
 };
 
 }  // namespace autodiag

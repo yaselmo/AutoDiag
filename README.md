@@ -61,3 +61,19 @@ For the 2009 Aveo with a 115200-baud FTDI/ELM327 adapter, replace the example TT
 `--debug-raw` records bytes actually written to and read from the serial adapter on stderr. Consecutive RX lines can belong to one response. The capture includes echoes when present, escaped line endings (`\r`, `\n`), the `>` prompt and any bytes received before a timeout. This option does not change the queries sent to the vehicle.
 
 The CAN parser uses the ELM327's declared ISO-TP payload length. It accepts recognized uniform padding at the end of the last numbered segment and validates frame sizes, sequence order and DTC counts. Tests reproduce a padded five-code reply for Modes 03, 07 and 0A. The Aveo's actual reply format and decoded codes still require a parked retest. If a scan fails again, retain the complete trace, including the replies to `ATDPN`, `03`, `07` and `0A`. [ELM327 data sheet](https://www.elmelectronics.com/wp-content/uploads/2020/05/ELM327DSL.pdf#page=44)
+
+## Offline guidance and terminal dashboard
+
+Use `--details` for offline explanations and inspection guidance of covered codes. Add `--gm` to enable the scoped GM entries. Codes describe ECU observations, and the guidance identifies inspections to consider. [Catalog licensing and sources](docs/dtc-data.md)
+
+The default build retains the classic terminal dashboard. To use the FTXUI 6 dashboard, install FTXUI with a CMake package visible to your compiler, or let CMake fetch the pinned release during configuration.
+
+```sh
+cmake -S . -B build-tui -DAUTODIAG_BUILD_TUI=ON -DAUTODIAG_FETCH_FTXUI=ON
+cmake --build build-tui --parallel
+ctest --test-dir build-tui --output-on-failure
+./build-tui/autodiag --live --demo
+./build-tui/autodiag /dev/ttyUSB0 --baud 115200 --live
+```
+
+Use **Tab** or **1–5** to change pages and the arrow keys to scroll. Press **p** to pause, **r** to rescan, **w** to start or stop recording in `logs/`, **c** to disconnect or reconnect, and **q** to quit. Startup recording can also use `--csv PATH` and `--report PATH`. Use `--classic-live` to open the original dashboard from an FTXUI-enabled build. The optional packaged emulator test also exercises the FTXUI dashboard when both dependencies are enabled.

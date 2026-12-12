@@ -57,6 +57,7 @@ struct Reading {
     std::optional<double> value;
     std::string error;
     bool failed = false;
+    bool unsupported = false;
 };
 
 struct Sample {

@@ -135,7 +135,7 @@ def test_dashboard():
         original = termios.tcgetattr(slave)
         screen = b""
         try:
-            with subprocess.Popen([BINARY, port, "--live", "--interval-ms", "2000"],
+            with subprocess.Popen([BINARY, port, "--classic-live", "--interval-ms", "2000"],
                                   stdin=slave, stdout=slave, stderr=slave) as process:
                 def wait_for(label, occurrences=1):
                     nonlocal screen

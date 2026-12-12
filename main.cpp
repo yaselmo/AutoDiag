@@ -1,6 +1,9 @@
 #include "autodiag/elm327.hpp"
 #include "autodiag/obd.hpp"
 #include "autodiag/output.hpp"
+#ifdef AUTODIAG_FTXUI
+#include "ui/terminal.hpp"
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -36,6 +39,8 @@ struct Options {
     int interval = 1000;
     int timeout = 3000;
     bool live = false;
+    bool classic = false;
+    bool demo = false;
     bool record = false;
     bool details = false;
     bool legacyDtc = false;
@@ -46,6 +51,8 @@ struct Options {
 void usage(std::ostream& out) {
     out << "Usage: autodiag <serial-port> [options]\n"
         << "  --live                Open the interactive dashboard\n"
+        << "  --classic-live        Open the original terminal dashboard\n"
+        << "  --demo                Use simulated data with the FTXUI dashboard\n"
         << "  --record              Record unattended until interrupted or sample limit\n"
         << "  --details             Read pending/permanent DTCs, readiness and freeze frame\n"
         << "  --samples N           Collect N live samples and exit\n"
@@ -75,7 +82,12 @@ Options parseArgs(int argc, char* argv[]) {
     Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if (arg == "--live") {
+        if (arg == "--demo") {
+            options.demo = true;
+            continue;
+        }
+        if (arg == "--live" || arg == "--classic-live") {
+            options.classic |= arg == "--classic-live";
             options.live = true;
             continue;
         }
@@ -132,7 +144,15 @@ Options parseArgs(int argc, char* argv[]) {
             options.baud = number(arg, value, 115200);
         }
     }
-    if (options.port.empty()) {
+    if (options.demo && (!options.live || options.classic || !options.port.empty())) {
+        throw std::invalid_argument("--demo requires --live and no serial port");
+    }
+#ifndef AUTODIAG_FTXUI
+    if (options.demo) {
+        throw std::invalid_argument("--demo requires a build with FTXUI enabled");
+    }
+#endif
+    if (options.port.empty() && !options.demo) {
         throw std::invalid_argument("A serial port is required");
     }
     if (options.baud != 9600 && options.baud != 38400 && options.baud != 115200) {
@@ -375,7 +395,15 @@ int main(int argc, char* argv[]) {
         return EXIT_SUCCESS;
     }
     try {
-        return run(parseArgs(argc, argv));
+        const auto options = parseArgs(argc, argv);
+#ifdef AUTODIAG_FTXUI
+        if (options.live && !options.classic) {
+            const autodiag::MonitorSettings settings{options.port, options.baud, options.timeout,
+                options.interval, options.samples, options.demo, options.legacyDtc, options.debugRaw};
+            return autodiag::runTerminal(settings, options.family, options.csv, options.report);
+        }
+#endif
+        return run(options);
     } catch (const std::invalid_argument& error) {
         std::cerr << "AutoDiag: " << error.what() << '\n';
         usage(std::cerr);

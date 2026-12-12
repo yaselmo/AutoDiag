@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <cstdio>
 #include <thread>
+#include <utility>
 
 namespace autodiag {
 namespace {
@@ -30,9 +31,9 @@ speed_t serialRate(int baud) {
 }
 
 void waitFor(int fd, short event, Clock::time_point deadline, std::string_view command,
-             const volatile std::sig_atomic_t* interrupted) {
+             const volatile std::sig_atomic_t* interrupted, const std::atomic_bool* stop) {
     while (true) {
-        if (interrupted && *interrupted) {
+        if ((interrupted && *interrupted) || (stop && stop->load())) {
             throw TransportError("Session interrupted");
         }
         const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
@@ -58,7 +59,7 @@ void waitFor(int fd, short event, Clock::time_point deadline, std::string_view c
     }
 }
 
-void traceBytes(const char* direction, std::string_view bytes) {
+void traceBytes(const char* direction, std::string_view bytes, bool stderrEnabled, const RawTrace& trace) {
     constexpr char hex[] = "0123456789ABCDEF";
     std::string line = direction;
     line += ' ';
@@ -78,7 +79,12 @@ void traceBytes(const char* direction, std::string_view bytes) {
         }
     }
     line += '\n';
-    std::fwrite(line.data(), 1, line.size(), stderr);
+    if (stderrEnabled) {
+        std::fwrite(line.data(), 1, line.size(), stderr);
+    }
+    if (trace) {
+        trace(line);
+    }
 }
 
 bool hasLine(const std::string& response, std::string_view text) {
@@ -97,8 +103,10 @@ bool hasLine(const std::string& response, std::string_view text) {
 }  // namespace
 
 Elm327::Elm327(const std::string& port, int baud, std::chrono::milliseconds timeout,
-               const volatile std::sig_atomic_t* interrupted, bool debugRaw)
-    : timeout_(timeout), interrupted_(interrupted), debugRaw_(debugRaw) {
+               const volatile std::sig_atomic_t* interrupted, bool debugRaw,
+               const std::atomic_bool* stop, RawTrace trace)
+    : timeout_(timeout), interrupted_(interrupted), debugRaw_(debugRaw), stop_(stop),
+      trace_(std::move(trace)) {
     const speed_t rate = serialRate(baud);
     fd_ = open(port.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (fd_ < 0) {
@@ -155,23 +163,23 @@ void Elm327::configure() {
 }
 
 std::string Elm327::exchange(std::string_view command, std::chrono::milliseconds timeout) {
-    if (interrupted_ && *interrupted_) {
+    if ((interrupted_ && *interrupted_) || (stop_ && stop_->load())) {
         throw TransportError("Session interrupted");
     }
     // Space requests even when the adapter responds immediately.
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    if (interrupted_ && *interrupted_) {
+    if ((interrupted_ && *interrupted_) || (stop_ && stop_->load())) {
         throw TransportError("Session interrupted");
     }
     const auto deadline = Clock::now() + timeout;
     const std::string wire = std::string(command) + '\r';
     std::size_t sent = 0;
     while (sent < wire.size()) {
-        waitFor(fd_, POLLOUT, deadline, command, interrupted_);
+        waitFor(fd_, POLLOUT, deadline, command, interrupted_, stop_);
         const auto count = write(fd_, wire.data() + sent, wire.size() - sent);
         if (count > 0) {
-            if (debugRaw_) {
-                traceBytes("TX", std::string_view(wire).substr(sent, count));
+            if (debugRaw_ || trace_) {
+                traceBytes("TX", std::string_view(wire).substr(sent, count), debugRaw_, trace_);
             }
             sent += static_cast<std::size_t>(count);
         } else if (count < 0 && errno != EINTR && errno != EAGAIN) {
@@ -182,7 +190,7 @@ std::string Elm327::exchange(std::string_view command, std::chrono::milliseconds
     std::string response;
     constexpr std::size_t maxResponse = 32 * 1024;
     while (true) {
-        waitFor(fd_, POLLIN, deadline, command, interrupted_);
+        waitFor(fd_, POLLIN, deadline, command, interrupted_, stop_);
         char chunk[512];
         const auto count = read(fd_, chunk, sizeof(chunk));
         if (count < 0) {
@@ -194,8 +202,8 @@ std::string Elm327::exchange(std::string_view command, std::chrono::milliseconds
         if (count == 0) {
             throw TransportError("Serial port closed while reading ELM327");
         }
-        if (debugRaw_) {
-            traceBytes("RX", std::string_view(chunk, count));
+        if (debugRaw_ || trace_) {
+            traceBytes("RX", std::string_view(chunk, count), debugRaw_, trace_);
         }
         for (ssize_t i = 0; i < count; ++i) {
             if (chunk[i] == '>') {

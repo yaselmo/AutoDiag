@@ -418,6 +418,7 @@ Sample Diagnostics::sample(std::string timestamp) {
         auto& reading = result.readings[i];
         if (!supported_[static_cast<unsigned>(query) & 0xFF]) {
             reading.error = "PID not advertised";
+            reading.unsupported = true;
             continue;
         }
         if (failed >= 3) {
@@ -436,6 +437,7 @@ Sample Diagnostics::sample(std::string timestamp) {
             failed = 0;
         } catch (const Unsupported& error) {
             reading.error = error.what();
+            reading.unsupported = true;
         } catch (const ResponseError& error) {
             reading.error = error.what();
             reading.failed = !secondFuel || !result.readings[i - 1].failed;
