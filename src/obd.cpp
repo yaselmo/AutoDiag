@@ -33,6 +33,17 @@ Bytes decodeBytes(std::string_view text) {
     return bytes;
 }
 
+bool isCanPadding(Bytes::const_iterator first, Bytes::const_iterator last) {
+    const auto fill = *first;
+    // Recognize uniform fill only. Arbitrary excess bytes may be a framing error.
+    switch (fill) {
+    case 0x00: case 0x55: case 0xAA: case 0xCC: case 0xFF:
+        return std::all_of(first, last, [fill](auto byte) { return byte == fill; });
+    default:
+        return false;
+    }
+}
+
 std::vector<Bytes> payloads(std::string_view reply, std::string_view echo) {
     std::vector<Bytes> messages;
     Bytes assembled;
@@ -66,8 +77,8 @@ std::vector<Bytes> payloads(std::string_view reply, std::string_view echo) {
         if (line.size() == 3 && expectedLength == 0) {
             expectedLength = hexNumber(line);
             sequence = 0;
-            if (expectedLength == 0) {
-                throw ResponseError("Invalid CAN payload length");
+            if (expectedLength <= 7) {
+                throw ResponseError("Invalid CAN multi-frame payload length");
             }
             continue;
         }
@@ -77,12 +88,21 @@ std::vector<Bytes> payloads(std::string_view reply, std::string_view echo) {
                 hexNumber(std::string_view(line).substr(0, 1)) != sequence) {
                 throw ResponseError("Missing or out-of-order CAN response segment");
             }
-            sequence = (sequence + 1) % 16;
             const auto segment = decodeBytes(std::string_view(line).substr(2));
-            assembled.insert(assembled.end(), segment.begin(), segment.end());
-            if (assembled.size() > expectedLength) {
-                throw ResponseError("CAN payload exceeds declared length");
+            // CAF1 prints at most six payload bytes in the first Classic CAN
+            // frame (two PCI bytes) and seven in each continuation (one PCI byte).
+            const std::size_t capacity = assembled.empty() ? 6 : 7;
+            const auto remaining = expectedLength - assembled.size();
+            if (segment.size() > capacity || segment.size() < std::min(capacity, remaining)) {
+                throw ResponseError("Invalid CAN response segment size");
             }
+            const auto used = std::min(remaining, segment.size());
+            if (segment.size() > used &&
+                !isCanPadding(segment.begin() + used, segment.end())) {
+                throw ResponseError("CAN payload exceeds declared length without recognized final padding");
+            }
+            assembled.insert(assembled.end(), segment.begin(), segment.begin() + used);
+            sequence = (sequence + 1) % 16;
             if (assembled.size() == expectedLength) {
                 messages.push_back(std::move(assembled));
                 assembled.clear();
@@ -159,11 +179,19 @@ std::vector<std::string> parseStoredDtcs(std::string_view reply, DtcLayout layou
         messages = emulatorDtcs(std::move(messages));
     }
     std::vector<std::string> codes;
+    std::string unsupported;
+    bool positive = false;
     for (const auto& data : messages) {
-        rejectNegative(data, service);
+        try {
+            rejectNegative(data, service);
+        } catch (const Unsupported& error) {
+            unsupported = error.what();
+            continue;
+        }
         if (data.front() != 0x40 + service) {
             throw ResponseError("Unexpected diagnostic service in DTC response");
         }
+        positive = true;
         // Some adapters emit the CAN empty response regardless of protocol.
         if (data.size() == 2 && data[1] == 0) {
             continue;
@@ -195,6 +223,9 @@ std::vector<std::string> parseStoredDtcs(std::string_view reply, DtcLayout layou
                 codes.push_back(std::move(code));
             }
         }
+    }
+    if (!positive && !unsupported.empty()) {
+        throw Unsupported(unsupported);
     }
     return codes;
 }
@@ -277,11 +308,14 @@ double parseSensor(std::string_view reply, Query query, unsigned channel) {
     case Query::Maf: return word / 100;
     case Query::Voltage: return word / 1000;
     case Query::Runtime: return word;
-    case Query::FuelStatus:
-        if (channel < data.size() && data[channel] != 0) {
-            return data[channel];
+    case Query::FuelStatus: {
+        const auto status = data.at(channel);
+        switch (status) {
+        case 0: throw Unsupported("Fuel system status unavailable for this channel");
+        case 1: case 2: case 4: case 8: case 16: return status;
+        default: throw ResponseError("Invalid fuel system status byte");
         }
-        throw Unsupported("Fuel system status unavailable for this channel");
+    }
     default: throw std::logic_error("Query is not a live sensor: " + std::to_string(id));
     }
 }
@@ -395,8 +429,8 @@ Sample Diagnostics::sample(std::string timestamp) {
             reading.error = error.what();
         } catch (const ResponseError& error) {
             reading.error = error.what();
-            reading.failed = !secondFuel;
-            failed += !secondFuel;
+            reading.failed = !secondFuel || !result.readings[i - 1].failed;
+            failed += reading.failed;
         } catch (const TransportError& error) {
             reading.error = error.what();
             reading.failed = true;

@@ -42,6 +42,37 @@ void testDtcs() {
     check(parseStoredDtcs("00A\r0: 43 04 01 71 03 00\r1: 04 20 C1 01\r", DtcLayout::Counted) ==
           std::vector<std::string>{"P0171", "P0300", "P0420", "U0101"}, "Multiline CAN scan");
 
+    const std::vector<std::string> fiveCodes{"P0171", "P0300", "P0420", "U0101", "P0118"};
+    for (const auto query : {Query::StoredDtc, Query::PendingDtc, Query::PermanentDtc}) {
+        const std::string service = query == Query::StoredDtc ? "43" :
+            (query == Query::PendingDtc ? "47" : "4A");
+        const auto frames = "00C\r0: " + service + " 05 01 71 03 00\r1: 04 20 C1 01 01 18";
+        for (const auto* suffix : {"", " 00", " CC", " AA", " 55", " FF"}) {
+            check(parseStoredDtcs(frames + suffix, DtcLayout::Counted, query) == fiveCodes,
+                  "Five DTCs in a numbered CAN response");
+        }
+        check(parseStoredDtcs(frames + " 00\r" + frames + " CC\r" + service + " 01 01 71",
+                              DtcLayout::Counted, query) == fiveCodes, "Sequential multi-ECU replies");
+        rejects([&] { parseStoredDtcs(frames + " 01", DtcLayout::Counted, query); },
+                "Accepted arbitrary excess data");
+        rejects([&] { parseStoredDtcs(frames + " 00 00", DtcLayout::Counted, query); },
+                "Accepted oversized continuation");
+    }
+    check(parseStoredDtcs("00A\r0: 43 04 01 71 03 00\r1: 04 20 C1 01 CC CC CC",
+                          DtcLayout::Counted).size() == 4, "Uniform multi-byte padding");
+    rejects([] { parseStoredDtcs("00A\r0: 43 04 01 71 03 00\r1: 04 20 C1 01 CC 00 CC",
+                                DtcLayout::Counted); }, "Accepted mixed padding");
+    rejects([] { parseStoredDtcs("00C\r0: 43 05 01 71 03\r1: 00 04 20 C1 01 01 18",
+                                DtcLayout::Counted); }, "Accepted short first frame");
+    rejects([] { parseStoredDtcs("00C\r0: 43 05 01 71 03 00\r1: 04 20 C1 01 01",
+                                DtcLayout::Counted); }, "Accepted short final payload");
+    rejects([] { parseStoredDtcs("00C\r0: 43 06 01 71 03 00\r1: 04 20 C1 01 01 18 00",
+                                DtcLayout::Counted); }, "Used transport padding to satisfy DTC count");
+    rejects([] { parseStoredDtcs("00C\r0: 43 05 01 71 03 00\r00C\r0: 43 05 01 71 03 00",
+                                DtcLayout::Counted); }, "Accepted interleaved headerless responses");
+    check(parseStoredDtcs("7F 07 11\r47 01 01 71", DtcLayout::Counted, Query::PendingDtc) ==
+          std::vector<std::string>{"P0171"}, "Unsupported ECU does not hide another ECU's codes");
+
     check(parseStoredDtcs("09 43 03 00 01 71 04\r20 C1 01 00 00 00 00", DtcLayout::Emulator) ==
           std::vector<std::string>{"P0300", "P0171", "P0420", "U0101"}, "Emulator multiline scan");
     rejects([] { parseStoredDtcs("09 43 03 00 01 71 04", DtcLayout::Emulator); },
@@ -76,6 +107,18 @@ void testLive() {
     check(parseSensor("41 06 00", Query::ShortTrim1) == -100, "Short-term trim");
     check(near(parseSensor("41 09 FF", Query::LongTrim2), 99.21875), "Long-term trim");
     check(near(parseSensor("41 14 C8 FF", Query::Oxygen1), 1), "Narrowband oxygen voltage");
+    check(near(parseSensor("41 14 FF FF", Query::Oxygen1), 1.275), "Maximum oxygen voltage");
+    check(parseSensor("41 14 00 FF", Query::Oxygen1) == 0, "Zero oxygen voltage");
+    for (unsigned status = 1; status <= 16; status *= 2) {
+        constexpr char hex[] = "0123456789ABCDEF";
+        std::string reply = "41 03 00 00";
+        reply[6] = reply[9] = hex[status >> 4];
+        reply[7] = reply[10] = hex[status & 0xF];
+        check(parseSensor(reply, Query::FuelStatus, 0) == status &&
+              parseSensor(reply, Query::FuelStatus, 1) == status, "Fuel status bit");
+    }
+    rejects([] { parseSensor("41 03 03 00", Query::FuelStatus); }, "Combined fuel status bits");
+    rejects([] { parseSensor("41 03 20 00", Query::FuelStatus); }, "Reserved fuel status bit");
     check(parseSensor("41 03 02 10", Query::FuelStatus, 1) == 16, "Second fuel status");
     rejects([] { parseSensor("41 03 02 00", Query::FuelStatus, 1); }, "Absent fuel system");
     check(near(parseSensor("41 42 30 39", Query::Voltage), 12.345), "Control module voltage");

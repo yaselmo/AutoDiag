@@ -195,6 +195,40 @@ def test_details(paths):
                                       "0105", "012F", "0142"], commands
 
 
+def test_raw_dtcs():
+    responses = {
+        command: (
+            f"00C\r0: {service} 05 01 71 03 00\r1: 04 20 C1 01 01 18 00\r>"
+        ).encode()
+        for command, service in (("03", "43"), ("07", "47"), ("0A", "4A"))
+    }
+    responses["020000"] = b"NO DATA\r>"
+    with emulator(responses) as (port, commands):
+        result = run(port, "--baud", "115200", "--details", "--debug-raw")
+        expect(result.returncode == 0 and result.stdout.count("Total faults: 5") == 3, result)
+        expect("TX " not in result.stdout and "RX " not in result.stdout, result)
+        expected = STARTUP + ["03", "07", "0A", "020000"]
+        assert commands == expected, commands
+
+        # Rejoin serial chunks because PTY read boundaries are nondeterministic.
+        trace = {"TX": "", "RX": ""}
+        for line in result.stderr.splitlines():
+            direction, chunk = line.split(" ", 1)
+            trace[direction] += chunk
+        assert trace["TX"] == "".join(command + r"\r" for command in expected), trace
+        replies = {**REPLIES, **responses}
+        assert trace["RX"] == "".join(
+            replies[command].decode().replace("\r", r"\r").replace("\n", r"\n")
+            for command in expected
+        ), trace
+
+    with emulator({"03": b"43 00\r\x01"}) as (port, _):
+        result = run(port, "--debug-raw")
+        received = "".join(line[3:] for line in result.stderr.splitlines() if line.startswith("RX "))
+        expect(result.returncode == 1 and "Timed out" in result.stderr and
+               received.endswith(r"43 00\r\x01"), result)
+
+
 def test_record(paths):
     report, output = paths / "record.txt", paths / "record.csv"
     with emulator() as (port, commands):
@@ -250,5 +284,6 @@ if __name__ == "__main__":
         test_errors(Path(directory))
         test_details(Path(directory))
         test_record(Path(directory))
+    test_raw_dtcs()
     test_arguments()
     test_dashboard()

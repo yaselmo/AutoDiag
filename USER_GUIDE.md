@@ -123,6 +123,7 @@ The only positional argument is the serial TTY. Set `port` to the discovered dev
 | `--baud N` | Host serial rate, 9600, 38400 (default), or 115200 |
 | `--csv PATH` | New CSV output for `--live`, `--record`, or `--samples` |
 | `--report PATH` | New text report written on orderly exit or handled session failure |
+| `--debug-raw` | Trace escaped serial TX/RX bytes to stderr. See the [README capture example](README.md#capture-a-diagnostic-reply) |
 | `--legacy-dtc` | Packaged emulator compatibility for its populated count-less Mode 03 format. Leave disabled on the Aveo |
 
 For example, to use the emulator compatibility option with a manually started emulator and its printed PTY:
@@ -145,7 +146,7 @@ For example, to use the emulator compatibility option with a manually started em
 
 | PID (hex) | Measurement | Unit and decoding |
 | --- | --- | --- |
-| 03 | Fuel systems 1 and 2 | Raw status bitmask per byte. 1 insufficient-temperature open loop, 2 feedback closed loop, 4 load/deceleration open loop, 8 fault open loop, 16 feedback-fault closed loop. Zero is unavailable |
+| 03 | Fuel systems 1 and 2 | Raw status bitmask per byte. 1 open loop with closed-loop conditions unmet, 2 feedback closed loop, 4 open loop due to driving conditions, 8 fault open loop, 16 feedback-fault closed loop. Zero is unavailable. Reserved or combined bits are invalid |
 | 04 | Calculated engine load | %, A × 100 / 255 |
 | 05 | Engine coolant temperature | °C, A − 40 |
 | 06/07 | Bank 1 short-/long-term trim | %, (A − 128) × 100 / 128 |
@@ -156,7 +157,7 @@ For example, to use the emulator compatibility option with a manually started em
 | 0F | Intake air temperature | °C, A − 40 |
 | 10 | Mass airflow | g/s, (256A + B) / 100 |
 | 11 | Throttle position | %, A × 100 / 255 |
-| 14–1B | Narrowband oxygen sensor slots 1–8 | V, A / 200. Slot numbering follows the PID, and this display omits the associated trim byte |
+| 14–1B | Narrowband oxygen sensor slots 1–8 | V, A / 200 (0–1.275 V). Slot numbering follows the PID, and this display omits the associated trim byte |
 | 1F | Time since engine start | s, 256A + B |
 | 2F | Fuel level input | %, A × 100 / 255 |
 | 42 | Control module voltage | V, (256A + B) / 1,000 |

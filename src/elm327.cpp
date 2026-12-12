@@ -58,6 +58,29 @@ void waitFor(int fd, short event, Clock::time_point deadline, std::string_view c
     }
 }
 
+void traceBytes(const char* direction, std::string_view bytes) {
+    constexpr char hex[] = "0123456789ABCDEF";
+    std::string line = direction;
+    line += ' ';
+    for (unsigned char byte : bytes) {
+        switch (byte) {
+        case '\r': line += "\\r"; break;
+        case '\n': line += "\\n"; break;
+        case '\\': line += "\\\\"; break;
+        default:
+            if (byte >= 0x20 && byte <= 0x7E) {
+                line += static_cast<char>(byte);
+            } else {
+                line += "\\x";
+                line += hex[byte >> 4];
+                line += hex[byte & 0x0F];
+            }
+        }
+    }
+    line += '\n';
+    std::fwrite(line.data(), 1, line.size(), stderr);
+}
+
 bool hasLine(const std::string& response, std::string_view text) {
     std::size_t start = 0;
     while ((start = response.find(text, start)) != std::string::npos) {
@@ -74,8 +97,8 @@ bool hasLine(const std::string& response, std::string_view text) {
 }  // namespace
 
 Elm327::Elm327(const std::string& port, int baud, std::chrono::milliseconds timeout,
-               const volatile std::sig_atomic_t* interrupted)
-    : timeout_(timeout), interrupted_(interrupted) {
+               const volatile std::sig_atomic_t* interrupted, bool debugRaw)
+    : timeout_(timeout), interrupted_(interrupted), debugRaw_(debugRaw) {
     const speed_t rate = serialRate(baud);
     fd_ = open(port.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (fd_ < 0) {
@@ -147,6 +170,9 @@ std::string Elm327::exchange(std::string_view command, std::chrono::milliseconds
         waitFor(fd_, POLLOUT, deadline, command, interrupted_);
         const auto count = write(fd_, wire.data() + sent, wire.size() - sent);
         if (count > 0) {
+            if (debugRaw_) {
+                traceBytes("TX", std::string_view(wire).substr(sent, count));
+            }
             sent += static_cast<std::size_t>(count);
         } else if (count < 0 && errno != EINTR && errno != EAGAIN) {
             fail("Writing serial port");
@@ -167,6 +193,9 @@ std::string Elm327::exchange(std::string_view command, std::chrono::milliseconds
         }
         if (count == 0) {
             throw TransportError("Serial port closed while reading ELM327");
+        }
+        if (debugRaw_) {
+            traceBytes("RX", std::string_view(chunk, count));
         }
         for (ssize_t i = 0; i < count; ++i) {
             if (chunk[i] == '>') {

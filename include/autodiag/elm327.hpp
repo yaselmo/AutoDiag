@@ -30,7 +30,7 @@ std::string wireCommand(Query query);
 class Elm327 {
 public:
     Elm327(const std::string& port, int baud, std::chrono::milliseconds timeout,
-           const volatile std::sig_atomic_t* interrupted = nullptr);
+           const volatile std::sig_atomic_t* interrupted = nullptr, bool debugRaw = false);
     ~Elm327();
     Elm327(const Elm327&) = delete;
     Elm327& operator=(const Elm327&) = delete;
@@ -48,6 +48,7 @@ private:
     bool restore_ = false;
     std::chrono::milliseconds timeout_;
     const volatile std::sig_atomic_t* interrupted_;
+    bool debugRaw_;
 };
 
 }  // namespace autodiag

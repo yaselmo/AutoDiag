@@ -48,3 +48,16 @@ AutoDiag uses read-only diagnostic services. The software tests use emulators. S
 - [First vehicle test checklist](VEHICLE_TEST_CHECKLIST.md)
 - [Validation report](VALIDATION_REPORT.md)
 - [Architecture](docs/architecture.md)
+
+## Capture a diagnostic reply
+
+For the 2009 Aveo with a 115200-baud FTDI/ELM327 adapter, replace the example TTY with your device. With the vehicle safely parked, run:
+
+```sh
+./build-vehicle/autodiag /dev/ttyUSB0 --baud 115200 --details --debug-raw \
+  > aveo-diagnostics.log 2> aveo-adapter-raw.log
+```
+
+`--debug-raw` records bytes actually written to and read from the serial adapter on stderr. Consecutive RX lines can belong to one response. The capture includes echoes when present, escaped line endings (`\r`, `\n`), the `>` prompt and any bytes received before a timeout. This option does not change the queries sent to the vehicle.
+
+The CAN parser uses the ELM327's declared ISO-TP payload length. It accepts recognized uniform padding at the end of the last numbered segment and validates frame sizes, sequence order and DTC counts. Tests reproduce a padded five-code reply for Modes 03, 07 and 0A. The Aveo's actual reply format and decoded codes still require a parked retest. If a scan fails again, retain the complete trace, including the replies to `ATDPN`, `03`, `07` and `0A`. [ELM327 data sheet](https://www.elmelectronics.com/wp-content/uploads/2020/05/ELM327DSL.pdf#page=44)

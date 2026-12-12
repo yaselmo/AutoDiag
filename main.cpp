@@ -39,6 +39,7 @@ struct Options {
     bool record = false;
     bool details = false;
     bool legacyDtc = false;
+    bool debugRaw = false;
 };
 
 void usage(std::ostream& out) {
@@ -53,6 +54,7 @@ void usage(std::ostream& out) {
         << "  --csv PATH            Log live readings to a new CSV file\n"
         << "  --report PATH         Save diagnostics and session statistics to a new text file\n"
         << "  --legacy-dtc          Read count-less Mode 03 data from older emulators\n"
+        << "  --debug-raw           Trace raw adapter TX/RX bytes to stderr\n"
         << "  --help                Show usage\n";
 }
 
@@ -81,6 +83,10 @@ Options parseArgs(int argc, char* argv[]) {
         }
         if (arg == "--record") {
             options.record = true;
+            continue;
+        }
+        if (arg == "--debug-raw") {
+            options.debugRaw = true;
             continue;
         }
         if (arg == "--legacy-dtc") {
@@ -261,7 +267,8 @@ int run(const Options& options) {
         if (!options.csv.empty()) {
             log.emplace(options.csv);
         }
-        Elm327 adapter(options.port, options.baud, std::chrono::milliseconds(options.timeout), &interrupted);
+        Elm327 adapter(options.port, options.baud, std::chrono::milliseconds(options.timeout),
+                       &interrupted, options.debugRaw);
         Diagnostics diagnostics(adapter, options.legacyDtc);
         scan = runScan(diagnostics, options.details);
         if (!scan.error.empty() && !scan.unsupported) {

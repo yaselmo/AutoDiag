@@ -69,9 +69,9 @@ void printSample(std::ostream& out, const Sample& sample) {
             out << numeric(*reading.value) << ' ' << sensor.unit;
             if (sensor.query == Query::FuelStatus) {
                 switch (static_cast<unsigned>(*reading.value)) {
-                case 1: out << " (open loop, insufficient temperature)"; break;
+                case 1: out << " (open loop, closed-loop conditions unmet)"; break;
                 case 2: out << " (closed loop, oxygen sensor feedback)"; break;
-                case 4: out << " (open loop, load or deceleration fuel cut)"; break;
+                case 4: out << " (open loop, driving conditions)"; break;
                 case 8: out << " (open loop, system fault)"; break;
                 case 16: out << " (closed loop, feedback fault)"; break;
                 default: out << " (unrecognized status)"; break;
