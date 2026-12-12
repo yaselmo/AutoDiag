@@ -78,7 +78,9 @@ if(AUTODIAG_BUILD_GUI)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 SerialPort)
     qt_add_executable(autodiag-gui ui/desktop.cpp ui/desktop.hpp)
     set_target_properties(autodiag-gui PROPERTIES AUTOMOC ON)
-    qt_add_resources(autodiag-gui desktop_qml PREFIX "/" FILES ui/Main.qml)
+    qt_add_resources(autodiag-gui desktop_qml PREFIX "/" FILES ui/Main.qml ui/design/qmldir ui/design/Theme.qml ui/design/Icon.qml
+        ui/design/Action.qml ui/design/Field.qml ui/design/Select.qml ui/design/Stepper.qml
+        ui/design/Toggle.qml ui/design/Panel.qml ui/design/Badge.qml ui/design/Gauge.qml ui/design/Trend.qml)
     target_link_libraries(autodiag-gui PRIVATE autodiag_core Qt6::Gui Qt6::Qml Qt6::Quick
         Qt6::QuickControls2 Qt6::SerialPort)
     target_compile_options(autodiag-gui PRIVATE -Wall -Wextra -Wpedantic)

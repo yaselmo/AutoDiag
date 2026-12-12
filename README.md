@@ -80,7 +80,7 @@ Use **Tab** or **1–5** to change pages and the arrow keys to scroll. Press **p
 
 ## Qt 6 desktop application
 
-Install Qt 6.4 or later and its Quick, Quick Controls and SerialPort modules. These packages are in addition to the CLI build dependencies above.
+Install Qt 6.4 or later and its Quick, Quick Controls, Quick Dialogs, Quick Shapes and SerialPort modules. These packages are in addition to the CLI build dependencies above.
 
 Arch Linux:
 
@@ -93,7 +93,8 @@ Debian 12+, Ubuntu 24.04+, or Raspberry Pi OS with Qt 6.4+:
 ```sh
 sudo apt install qt6-base-dev qt6-declarative-dev libqt6serialport6-dev \
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls \
-  qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript
+  qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript \
+  qml6-module-qtquick-dialogs qml6-module-qtquick-shapes
 ```
 
 Build and try the desktop with simulated data:
@@ -105,9 +106,16 @@ ctest --test-dir build-gui --output-on-failure
 ./build-gui/autodiag-gui --demo
 ```
 
-[Desktop dashboard in demo mode](docs/screenshots/desktop-demo.png)
+[Demo dashboard](docs/screenshots/desktop-demo.png) · [Compact dashboard](docs/screenshots/dashboard-compact.png) · [Diagnostics](docs/screenshots/diagnostics.png) · [Live sensors](docs/screenshots/live-sensors.png) · [Graphs](docs/screenshots/graphs.png)
 
-For an adapter connection, open **Settings**, choose the discovered serial port or enter the path, set the baud rate and select **Connect adapter**. **Recording** saves CSV and a text report to the chosen directory. **Session history** previews previous files in that directory. The **Debug console** shows current-session serial traffic with escaped line endings.
+To capture every desktop page with a short simulated recording:
+
+```sh
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+  ./build-gui/autodiag-gui --demo --capture-pages docs/screenshots
+```
+
+For an adapter connection, open **Settings**, choose the discovered serial port or enter the path, set the baud rate and select **Connect adapter**. **Recording** saves CSV and a text report to the chosen directory. **Session history** groups, previews and exports saved CSVs and reports. **Graphs** overlays sensors with the same unit. **Debug console** searches and exports retained serial traffic.
 
 Both interfaces use the same serial worker, PID decoding, diagnostic guidance and CSV writer. The demo generates synthetic data and opens no serial device. The FTXUI and Qt builds can be enabled independently.
 

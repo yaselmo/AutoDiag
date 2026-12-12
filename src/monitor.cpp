@@ -72,6 +72,7 @@ void Monitor::start(MonitorSettings settings) {
         std::lock_guard lock(mutex_);
         view_ = {};
         view_.connection = Connection::Connecting;
+        view_.demo = settings.demo;
         record_.reset();
         recordPending_ = false;
         stopRecord_ = false;
@@ -143,11 +144,11 @@ void Monitor::run(const MonitorSettings& settings) {
         }
         const auto data = view();
         std::string status = "Recording saved";
+        session.seconds = std::chrono::duration<double>(Clock::now() - started).count();
         try {
             if (report) {
                 auto scan = summarize(data.diagnostics);
                 scan.details += diagnosticGuidance(data.diagnostics, data.last);
-                session.seconds = std::chrono::duration<double>(Clock::now() - started).count();
                 session.endReason = data.error;
                 writeReport(*report, scan, data.last, session);
             }
@@ -161,6 +162,7 @@ void Monitor::run(const MonitorSettings& settings) {
         csv.reset();
         std::lock_guard lock(mutex_);
         view_.recording = false;
+        view_.recordingElapsed = session.seconds;
         view_.outputStatus = std::move(status);
     };
     try {
@@ -204,6 +206,9 @@ void Monitor::run(const MonitorSettings& settings) {
                     std::lock_guard update(mutex_);
                     recordPending_ = false;
                     view_.recording = true;
+                    view_.recordingStarted = started;
+                    view_.recordingElapsed = 0;
+                    view_.recordingSamples = 0;
                     view_.outputStatus = "Recording";
                 } catch (const std::exception& error) {
                     csv.reset();
@@ -231,12 +236,18 @@ void Monitor::run(const MonitorSettings& settings) {
                     if (values[i]) view_.previous[i] = values[i];
                 }
                 view_.history.push_back(values);
-                if (view_.history.size() > 180) view_.history.pop_front();
+                view_.historyTimes.push_back(Clock::now());
+                if (view_.history.size() > 180) {
+                    view_.history.pop_front();
+                    view_.historyTimes.pop_front();
+                }
                 view_.last = sample;
             }
             if (csv || report) {
                 session.collect(sample);
                 if (csv) csv->append(sample);
+                std::lock_guard update(mutex_);
+                view_.recordingSamples = session.samples;
             }
             if (!sample.transportError.empty()) throw TransportError(sample.transportError);
             errors = std::any_of(sample.readings.begin(), sample.readings.end(),

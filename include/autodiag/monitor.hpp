@@ -3,6 +3,7 @@
 #include "autodiag/output.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -32,6 +33,11 @@ struct MonitorView {
     DiagnosticSnapshot diagnostics;
     SensorValues previous{};
     std::deque<SensorValues> history;
+    std::deque<std::chrono::steady_clock::time_point> historyTimes;
+    std::chrono::steady_clock::time_point recordingStarted{};
+    double recordingElapsed = 0;
+    std::size_t recordingSamples = 0;
+    bool demo = false;
     std::string trace;
     bool recording = false;
     bool paused = false;
